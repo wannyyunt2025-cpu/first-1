@@ -38,7 +38,8 @@ export interface Project {
   action: string;          // 行动
   result: string;          // 结果（Key Result）
   reflection?: string;     // 项目复盘 / 下一步
-  images: string[];        // 项目图片URLs
+  images: string[];        // 图片链接或 Storage 对象引用
+  imageCaptions?: string[]; // 与 images 按位置对应
   keywords: string[];      // 关键词标签
   isPublic: boolean;
   featured?: boolean;      // 是否作为首页主项目

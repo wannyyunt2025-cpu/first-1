@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { HeroSection } from '@/components/home/HeroSection';
@@ -12,11 +13,16 @@ import { useProfile } from '@/hooks/useProfile';
 
 const Index = () => {
   const { profile } = useProfile();
+  const { hash } = useLocation();
 
   useEffect(() => {
     const name = profile?.name?.trim();
     document.title = name ? `${name} | 个人主页` : '个人主页';
   }, [profile?.name]);
+
+  useEffect(() => {
+    if (hash === '#core-project') document.getElementById('core-project')?.scrollIntoView();
+  }, [hash]);
 
   return (
     <div className="min-h-screen bg-background">

@@ -76,6 +76,7 @@ type ProjectRow = {
   result: string | null;
   reflection?: string | null;
   images: string[] | null;
+  image_captions?: string[] | null;
   keywords: string[] | null;
   is_public: boolean;
   featured?: boolean;
@@ -102,6 +103,7 @@ const mapProjectFromDB = (data: ProjectRow): Project => ({
   result: data.result ?? '',
   reflection: data.reflection ?? undefined,
   images: data.images ?? [],
+  imageCaptions: data.image_captions ?? undefined,
   keywords: data.keywords ?? [],
   isPublic: Boolean(data.is_public),
   featured: Boolean(data.featured),
@@ -124,6 +126,7 @@ const mapProjectToDB = (project: Partial<Project>): ProjectUpsert => {
   if (project.result !== undefined) dbData.result = project.result ?? null;
   if (project.reflection !== undefined) dbData.reflection = project.reflection ?? null;
   if (project.images !== undefined) dbData.images = project.images ?? [];
+  if (project.imageCaptions !== undefined) dbData.image_captions = project.imageCaptions;
   if (project.keywords !== undefined) dbData.keywords = project.keywords ?? [];
   if (project.isPublic !== undefined) dbData.is_public = project.isPublic;
   if (project.featured !== undefined) dbData.featured = project.featured;
@@ -432,19 +435,17 @@ export const database = {
     return data.map(mapProjectFromDB);
   },
   
-  async getProjectById(projectId: string): Promise<Project | null> {
+  async getPublicProjectById(projectId: string): Promise<Project | null> {
     const { data, error } = await supabase
       .from('projects')
       .select('*')
       .eq('id', projectId)
-      .single();
-    
-    if (error) {
-      console.error('获取项目详情失败:', error);
-      return null;
-    }
-    
-    return mapProjectFromDB(data);
+      .eq('is_public', true)
+      .maybeSingle();
+
+    if (error?.code === '22P02') return null;
+    if (error) throw error;
+    return data ? mapProjectFromDB(data) : null;
   },
   
   async createProject(project: Omit<Project, 'id'>): Promise<Project | null> {
@@ -478,13 +479,17 @@ export const database = {
     let { error } = await supabase
       .from('projects')
       .update(dbData)
-      .eq('id', projectId);
+      .eq('id', projectId)
+      .select('id')
+      .single();
 
     if (isMissingProjectColumnError(error)) {
       const fallback = await supabase
         .from('projects')
         .update(stripProjectUpgradeFields(dbData))
-        .eq('id', projectId);
+        .eq('id', projectId)
+        .select('id')
+        .single();
       error = fallback.error;
     }
     

@@ -1,12 +1,14 @@
-import { Outlet } from "react-router-dom"
+import { Outlet, useMatch } from "react-router-dom"
 
 import { FloatingHomeButton } from "@/components/layout/FloatingHomeButton"
 
 export function AppShell() {
+  const isProjectDetail = useMatch("/project/:id")
+
   return (
     <>
       <Outlet />
-      <FloatingHomeButton />
+      {!isProjectDetail && <FloatingHomeButton />}
     </>
   )
 }

@@ -2,8 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Project } from '@/types';
 import { 
   getProjects, 
-  getPublicProjects, 
-  getProjectById, 
   saveProjects, 
   addProject, 
   updateProject, 
@@ -11,6 +9,7 @@ import {
   generateId 
 } from '@/lib/storage';
 import { database, isDatabaseAvailable } from '@/lib/database';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useToast } from '@/hooks/use-toast';
 
 export function useProjects() {
@@ -47,7 +46,7 @@ export function useProjects() {
   const add = useCallback(async (project: Omit<Project, 'id' | 'sortOrder'>) => {
     setIsLoading(true);
     try {
-      if (await isDatabaseAvailable()) {
+      if (isSupabaseConfigured()) {
         // Database First
         const projectData = {
           ...project,
@@ -91,8 +90,10 @@ export function useProjects() {
   const update = useCallback(async (project: Project) => {
     setIsLoading(true);
     try {
-      if (await isDatabaseAvailable()) {
-        await database.updateProject(project.id, project);
+      if (isSupabaseConfigured()) {
+        if (!await database.updateProject(project.id, project)) {
+          throw new Error('Database update failed');
+        }
         setProjects(prev => {
           const newList = prev.map(p => p.id === project.id ? project : p);
           saveProjects(newList);
@@ -104,9 +105,11 @@ export function useProjects() {
       }
       
       toast({ title: "项目更新成功" });
+      return true;
     } catch (error) {
       console.error('Failed to update project:', error);
       toast({ title: "更新失败", variant: "destructive" });
+      return false;
     } finally {
       setIsLoading(false);
     }

@@ -159,6 +159,7 @@ export async function migrateToDatabase(
           action: project.action,
           result: project.result,
           images: project.images,
+          imageCaptions: project.imageCaptions,
           keywords: project.keywords,
           isPublic: project.isPublic,
           sortOrder: project.sortOrder,

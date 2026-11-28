@@ -8,11 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useProjects } from '@/hooks/useProjects';
 import { useToast } from '@/hooks/use-toast';
 import { Project } from '@/types';
-import { generateId } from '@/lib/storage';
+import { ProjectImageEditor } from './ProjectImageEditor';
 
 const emptyProject: Omit<Project, 'id' | 'sortOrder'> = {
   name: '',
@@ -35,12 +35,13 @@ const emptyProject: Omit<Project, 'id' | 'sortOrder'> = {
 };
 
 export function ProjectForm() {
-  const { projects, add, update, remove } = useProjects();
+  const { projects, add, update, remove, isLoading } = useProjects();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [formData, setFormData] = useState<Omit<Project, 'id' | 'sortOrder'>>(emptyProject);
   const [keywordInput, setKeywordInput] = useState('');
+  const [uploadingImages, setUploadingImages] = useState(false);
 
   const openCreateDialog = () => {
     setEditingProject(null);
@@ -63,6 +64,7 @@ export function ProjectForm() {
       result: project.result,
       reflection: project.reflection || '',
       images: project.images,
+      imageCaptions: project.imageCaptions,
       keywords: project.keywords,
       isPublic: project.isPublic,
       featured: project.featured || false,
@@ -91,7 +93,8 @@ export function ProjectForm() {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isLoading || uploadingImages) return;
     if (!formData.name || !formData.role || !formData.startDate || !formData.endDate) {
       toast({
         title: '请填写必填字段',
@@ -101,24 +104,23 @@ export function ProjectForm() {
       return;
     }
 
-    if (editingProject) {
-      update({
-        ...editingProject,
-        ...formData,
-      });
-      toast({
-        title: '更新成功',
-        description: `项目 "${formData.name}" 已更新`,
-      });
-    } else {
-      add(formData);
-      toast({
-        title: '添加成功',
-        description: `项目 "${formData.name}" 已添加`,
-      });
+    const captions = formData.imageCaptions?.map(caption => caption.trim());
+    const next = {
+      ...formData,
+      imageCaptions: captions?.some(Boolean) || editingProject?.imageCaptions !== undefined
+        ? captions ?? []
+        : undefined,
+    };
+    try {
+      if (editingProject) {
+        if (!await update({ ...editingProject, ...next })) return;
+      } else {
+        await add(next);
+      }
+      setIsDialogOpen(false);
+    } catch {
+      // The hook reports the error. Keep the form open for retry.
     }
-
-    setIsDialogOpen(false);
   };
 
   const handleDelete = (project: Project) => {
@@ -140,7 +142,7 @@ export function ProjectForm() {
           <div>
             <CardTitle>项目经历</CardTitle>
             <CardDescription>
-              管理首页和简历系统会读取的项目经历。建议优先补充“动态个人主页”，并用 STAR 法则写清楚背景、目标、行动和结果。
+              首页优先展示勾选“首页主项目”的公开项目，未指定时按“个人主页”关键词和项目排序选择。详情页把配图、简介、过程和成果放在一起。
             </CardDescription>
           </div>
           <Button onClick={openCreateDialog} className="bg-gradient-primary hover:opacity-90 gap-2">
@@ -210,6 +212,7 @@ export function ProjectForm() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      aria-label={`编辑 ${project.name}`}
                       onClick={() => openEditDialog(project)}
                       className="text-muted-foreground hover:text-primary"
                     >
@@ -238,15 +241,18 @@ export function ProjectForm() {
       </Card>
 
       {/* Edit Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={open => {
+        if (open || (!uploadingImages && !isLoading)) setIsDialogOpen(open);
+      }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card">
           <DialogHeader>
             <DialogTitle>
               {editingProject ? '编辑项目' : '添加项目'}
             </DialogTitle>
+            <DialogDescription className="sr-only">编辑项目介绍、配图和公开设置。</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
+          <fieldset disabled={isLoading} className="min-w-0 space-y-4 py-4">
             {/* Basic Info */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -303,6 +309,14 @@ export function ProjectForm() {
                 这个字段属于“前台摘要”，比直接截取成果产出更适合首页展示。
               </p>
             </div>
+
+            <ProjectImageEditor
+              images={formData.images}
+              captions={formData.imageCaptions ?? []}
+              disabled={isLoading}
+              onChange={(images, imageCaptions) => setFormData(current => ({ ...current, images, imageCaptions }))}
+              onUploadingChange={setUploadingImages}
+            />
 
             {/* STAR */}
             <div>
@@ -435,15 +449,15 @@ export function ProjectForm() {
               />
               <Label>设为首页主项目（推荐只打开一个）</Label>
             </div>
-          </div>
+          </fieldset>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+            <Button variant="outline" disabled={isLoading || uploadingImages} onClick={() => setIsDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleSave} className="bg-gradient-primary hover:opacity-90 gap-2">
+            <Button onClick={handleSave} disabled={isLoading || uploadingImages} className="bg-gradient-primary hover:opacity-90 gap-2">
               <Save className="h-4 w-4" />
-              保存
+              {isLoading ? '保存中…' : '保存'}
             </Button>
           </div>
         </DialogContent>
